@@ -145,14 +145,18 @@
 		}
 		return [...ids].sort();
 	});
-	const topicList: TopicOption[] = $derived([
-		...topicQuery.data.map((t) => ({ id: t.id, name: t.name })),
-		// Incremental syncs only fetch topics on full runs and lookups can
-		// fail, so work can reference topics missing from the local table.
-		// They get their own section instead of being dropped.
-		...orphanTopicIds.map((id) => ({ id, name: 'Untitled topic' })),
-		{ id: undefined, name: 'No topic' }
-	]);
+	const topicList: TopicOption[] = $derived(
+		[
+			...topicQuery.data.map((t) => ({ id: t.id, name: t.name })),
+			// Incremental syncs only fetch topics on full runs and lookups can
+			// fail, so work can reference topics missing from the local table.
+			// They get their own section instead of being dropped.
+			...orphanTopicIds.map((id) => ({ id, name: 'Untitled topic' })),
+			{ id: undefined, name: 'No topic' }
+			// Reversed so the dropdown and the sections below it run opposite
+			// the alphabetical query, with No topic first under All topics.
+		].reverse()
+	);
 	const topicKey = (id: string | undefined) => id ?? NO_TOPIC;
 	const effectiveTopic = $derived(
 		topicFilter === ALL_TOPICS || topicList.some((t) => topicKey(t.id) === topicFilter)
