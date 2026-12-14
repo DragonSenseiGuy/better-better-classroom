@@ -122,8 +122,10 @@ export async function fetchAppsScript<T>(params: Record<string, string>): Promis
 			return await fetchOnce<T>(url);
 		} catch (err) {
 			lastError = err instanceof Error ? err : new Error(String(err));
+			// Script timeouts come back as Google's HTML error page; retry those
+			// and timeouts of our own, but not a definite refusal.
 			if (
-				!lastError.message.startsWith('Apps Script returned non-JSON') &&
+				!lastError.message.startsWith('Apps Script returned a page') &&
 				!lastError.message.includes('timed out')
 			)
 				throw lastError;
@@ -140,11 +142,26 @@ async function fetchOnce<T>(url: URL): Promise<T> {
 	try {
 		body = JSON.parse(text);
 	} catch {
-		throw new Error(`Apps Script returned non-JSON (${res.status}): ${text.slice(0, 200)}`);
+		if (/accounts\.google\.com|ServiceLogin|sign in/i.test(text))
+			throw new Error(
+				'Google asked for a sign-in. In the deployment, set “Who has access” to Anyone.'
+			);
+		if (res.status === 404 || /unable to open|not found/i.test(text))
+			throw new Error(
+				'Google could not find that deployment. Paste the URL from Deploy → Manage deployments.'
+			);
+		const message = text
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		throw new Error(
+			`Apps Script returned a page instead of data (${res.status}): ${message.slice(0, 160)}`
+		);
 	}
-	if (body && typeof body === 'object' && 'error' in body) {
-		throw new Error(`Apps Script error: ${(body as { error: string }).error}`);
-	}
+	// Every failure reply is `{ error: string }`; success replies never carry
+	// that key, so any non-string value there is not a script error.
+	const failure = body && typeof body === 'object' && (body as { error?: unknown }).error;
+	if (failure && typeof failure === 'string') throw new Error(`Apps Script error: ${failure}`);
 	return body as T;
 }
 
