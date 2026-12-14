@@ -190,7 +190,13 @@ function submissionAction(action, courseId, workId, submissionId) {
 	if (action === 'turnIn') withRetry(() => api.turnIn({}, courseId, workId, submissionId));
 	else if (action === 'reclaim') withRetry(() => api.reclaim({}, courseId, workId, submissionId));
 	else throw new Error('unknown action ' + action);
-	return { submission: slimSubmission(withRetry(() => api.get(courseId, workId, submissionId))) };
+	// The action's own reply already carries the new state, and a read-back
+	// may not echo its timestamps; stamp it so the record keeps a real time.
+	const submission = slimSubmission(withRetry(() => api.get(courseId, workId, submissionId)));
+	const now = new Date().toISOString();
+	submission.creationTime = submission.creationTime || now;
+	submission.updateTime = submission.updateTime || now;
+	return { submission: submission };
 }
 
 function listTopics(courseId) {

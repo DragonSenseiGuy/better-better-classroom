@@ -519,7 +519,17 @@ export async function submissionAction(
 		return row;
 	}
 	const result = await recordSource().submissionAction(action, courseId, workId, submissionId);
-	const [row] = shapeContent(courseId, { submissions: [result.submission] }).submissions;
+	// A script built before this stamp may echo no times; the change happened
+	// now, so record that rather than leaving updatedAt at 0.
+	const now = new Date().toISOString();
+	const submission = result.submission.updateTime
+		? result.submission
+		: {
+				...result.submission,
+				creationTime: result.submission.creationTime ?? now,
+				updateTime: now
+			};
+	const [row] = shapeContent(courseId, { submissions: [submission] }).submissions;
 	publish('submissions', applyContent('submissions', courseId, [row], true));
 	return row;
 }

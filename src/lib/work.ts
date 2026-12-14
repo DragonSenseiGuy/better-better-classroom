@@ -30,8 +30,9 @@ export function summarize(
 
 export const canTurnIn = (w: WorkSummary) =>
 	isOpen(w) && w.submissionId !== undefined && handInBlocker(w) === null;
+// Returned work counts: Classroom lets a student reclaim it to resubmit.
 export const canReclaim = (w: WorkSummary) =>
-	w.status === 'turnedIn' && w.submissionId !== undefined;
+	(w.status === 'turnedIn' || w.status === 'returned') && w.submissionId !== undefined;
 
 const NEW_WINDOW = 3 * 86_400_000;
 
