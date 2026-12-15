@@ -5,7 +5,7 @@
 	import { useLiveQuery, eq } from '@tanstack/svelte-db';
 	import { announcements, courses, materials, topics } from '#lib/db/collections.ts';
 	import { workInCourse } from '#lib/db/queries.ts';
-	import { isOpen, summarize } from '#lib/work.ts';
+	import { gradeTotals, isOpen, summarize } from '#lib/work.ts';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -100,6 +100,9 @@
 	const work = $derived(
 		course ? workQuery.data.map((r) => summarize(r.w, r.s ?? undefined, displayName(course))) : []
 	);
+	// Visible from any tab, the way Classroom shows the shared overall grade;
+	// the Grades tab breaks it down.
+	const grades = $derived(gradeTotals(work));
 
 	let tab = $state(page.url.searchParams.get('tab') ?? 'classwork');
 	function setTab(value: string) {
@@ -195,6 +198,15 @@
 			<div class="flex items-center gap-2">
 				<CourseDot id={course.id} size="lg" />
 				<h1 class="text-2xl font-semibold tracking-tight text-balance">{displayName(course)}</h1>
+				{#if grades.percent !== null}
+					<a
+						href={`/courses/${course.id}?tab=grades`}
+						class="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums transition-colors hover:border-foreground/30 hover:text-foreground"
+						title={`${grades.earned} of ${grades.possible} points`}
+					>
+						{grades.percent}% overall
+					</a>
+				{/if}
 			</div>
 			<p class="mt-1 text-sm text-muted-foreground">
 				{[course.nickname ? course.name : undefined, courseLabel(course.section), course.room]

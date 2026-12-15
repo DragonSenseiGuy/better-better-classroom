@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { shapeContent } from './sync';
+import { summarize } from '#lib/work.ts';
 
 const iso = (n: number) => new Date(n).toISOString();
 
@@ -64,4 +65,39 @@ test('shapeContent keeps an explicit updateTime when present', () => {
 		createdAt: 1789395973678,
 		updatedAt: 1789500000000
 	});
+});
+
+test('a graded submission from the session source stays graded', () => {
+	// The session record source reads returned work through the student-keyed
+	// query; its assigned grade and the work's points must survive shaping so
+	// the grades tab and status badge can use them.
+	const shaped = shapeContent('c1', {
+		courseWork: [
+			{
+				id: 'w1',
+				title: 'Essay',
+				materials: [],
+				state: 'PUBLISHED',
+				workType: 'ASSIGNMENT',
+				maxPoints: 100,
+				creationTime: iso(1784283111869)
+			}
+		],
+		submissions: [
+			{
+				id: 'w1:999',
+				courseWorkId: 'w1',
+				state: 'RETURNED',
+				late: false,
+				assignedGrade: 87,
+				creationTime: iso(1794586353333),
+				attachments: []
+			}
+		]
+	});
+	expect(shaped.submissions[0]).toMatchObject({ state: 'RETURNED', assignedGrade: 87 });
+	const summary = summarize(shaped.courseWork[0]!, shaped.submissions[0], 'Mathematics');
+	expect(summary.assignedGrade).toBe(87);
+	expect(summary.maxPoints).toBe(100);
+	expect(summary.status).toBe('graded');
 });

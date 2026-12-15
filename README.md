@@ -38,12 +38,12 @@ Open the app, create an account at `/login`, and you land on `/setup`, which wal
 2. **Deploy it.** Deploy → New deployment → Web app, executing as you, accessible to _Anyone_. Authorize it when asked.
 3. **Connect.** Set a `CLASSROOM_SYNC_KEY` script property, then paste the deployment URL and that key into the app.
 
-No Apps Script on your school account? Below the steps the setup page offers a session fallback instead: paste a Classroom cookie and the app syncs courses and posts through your signed-in session. Grades are unavailable in that mode, and due dates may be missing.
+No Apps Script on your school account? Below the steps the setup page offers a session fallback instead: paste a Classroom cookie and the app syncs courses, posts, people, submissions and grades through your signed-in session. Per-item attachments arrive as the backfill walk reaches them.
 
 Three ways to connect:
 
-- **Apps Script (records, full grades).** The three steps above; the primary record source.
-- **Session-record (no script, no grades).** The cookie fallback on `/setup`; syncs courses/posts/people without a deployment.
+- **Apps Script (records).** The three steps above; the primary record source.
+- **Session-record (no script).** The cookie fallback on `/setup`; syncs courses, posts, people, submissions and grades without a deployment.
 - **Session-enrichment in Settings.** Adds formatted post text, classmates, comments, attachments, and hand-in onto a script connection (or onto session-record rows); shares the same stored cookie as the record fallback (`/api/session` runs a full record sync, `/api/rich` runs enrichment only).
 
 ## Deploying
