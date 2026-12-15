@@ -1,6 +1,7 @@
 import { and, eq, type InitialQueryBuilder } from '@tanstack/svelte-db';
 import {
 	announcements,
+	comments,
 	courses,
 	courseWork,
 	dismissals,
@@ -35,6 +36,13 @@ export const inboxMaterials = (q: InitialQueryBuilder) =>
 		.where(({ c }) => and(eq(c.hidden, false), eq(c.archived, false)));
 
 export const allDismissals = (q: InitialQueryBuilder) => q.from({ d: dismissals });
+
+/** Every cached comment on one post, oldest first. */
+export const commentsForPost = (q: InitialQueryBuilder, courseId: string, workId: string) =>
+	q
+		.from({ c: comments })
+		.where(({ c }) => and(eq(c.courseId, courseId), eq(c.workId, workId)))
+		.orderBy(({ c }) => c.updatedAt, 'asc');
 
 export const inboxKey = (kind: 'announcement' | 'material', id: string) => `${kind}:${id}`;
 

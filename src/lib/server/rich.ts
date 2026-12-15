@@ -44,7 +44,7 @@ import {
 	type RichTable,
 	type WebSession
 } from './store';
-import type { Provider, Publish } from './providers';
+import type { Provider, Publish, RawComment } from './providers';
 import type {
 	Attachment,
 	Author,
@@ -424,18 +424,35 @@ async function removeWebComment(courseId: string, workId: string, commentId: str
 
 // Class comments share the comment proto but key on the post itself, so
 // everyone in the course sees them. The read path is captured; the write
-// path mirrors the private-comment write (see writeClassComment).
-async function listWebClassComments(courseId: string, workId: string): Promise<Comment[]> {
-	const { session, studentId, jar, tokens } = await withWebStudent();
+// path mirrors the private-comment write (see writeClassComment), with the
+// parent slot carrying the comment a reply answers.
+async function listWebClassComments(courseId: string, workId: string): Promise<RawComment[]> {
+	const { session, jar, tokens } = await withWebStudent();
 	const found = await listClassComments(jar, session.authuser, tokens, workId, courseId);
 	await ensureProfiles(
 		session,
 		found.map((c) => c.authorId).filter((id): id is string => Boolean(id))
 	);
-	return found.map((c) => shapeComment(c, studentId));
+	return found.map((c) => {
+		const profile = getWebProfiles()[c.authorId];
+		return {
+			id: c.id,
+			authorId: c.authorId,
+			author: profile && profile.name ? profile : undefined,
+			text: c.text,
+			html: c.html,
+			createdAt: c.createdAt,
+			parentId: c.parentId
+		};
+	});
 }
 
-async function postWebClassComment(courseId: string, workId: string, text: string) {
+async function postWebClassComment(
+	courseId: string,
+	workId: string,
+	text: string,
+	parentId?: string
+): Promise<RawComment | null> {
 	const { session, studentId, jar, tokens } = await withWebStudent();
 	const created = await writeClassComment(
 		'create',
@@ -445,9 +462,21 @@ async function postWebClassComment(courseId: string, workId: string, text: strin
 		studentId,
 		workId,
 		courseId,
-		text
+		text,
+		undefined,
+		parentId
 	);
-	return created ? shapeComment(created, studentId) : null;
+	if (!created) return null;
+	const profile = getWebProfiles()[created.authorId];
+	return {
+		id: created.id,
+		authorId: created.authorId,
+		author: profile && profile.name ? profile : undefined,
+		text: created.text,
+		html: created.html,
+		createdAt: created.createdAt,
+		parentId: created.parentId ?? parentId
+	};
 }
 
 async function removeWebClassComment(courseId: string, workId: string, commentId: string) {

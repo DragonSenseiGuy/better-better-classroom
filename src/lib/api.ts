@@ -55,9 +55,14 @@ export const comments = {
 export const classComments = {
 	list: (ref: WorkRef) =>
 		api.get<{ comments: Comment[] }>('/api/class-comments', ref).then((r) => r.comments),
-	post: (ref: WorkRef, text: string) => api.post('/api/class-comments', { ...ref, text }),
+	post: (ref: WorkRef, text: string, parentId?: string) =>
+		api.post('/api/class-comments', { ...ref, text, ...(parentId ? { parentId } : {}) }),
 	remove: (ref: WorkRef, commentId: string) => api.del('/api/class-comments', { ...ref, commentId })
 };
+
+/** A new post on a course stream; returns the created announcement row. */
+export const postToStream = (courseId: string, text: string) =>
+	api.post<{ post: { id: string } }>('/api/stream', { courseId, text }).then((r) => r.post);
 
 export const postAttachments = (ref: WorkRef) =>
 	api.get<{ attachments: Attachment[] }>('/api/post-attachments', ref).then((r) => r.attachments);

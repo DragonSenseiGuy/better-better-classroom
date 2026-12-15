@@ -973,3 +973,39 @@ test('parses class comments with the shared comment proto', () => {
 		}
 	]);
 });
+
+test('a reply carries its parent comment in key slot 1', () => {
+	// Same class-comment proto as above; only the key differs, so a reply is
+	// distinguishable from a top-level comment after a reload.
+	expect(
+		parseCommentsPayload([
+			'hrq.cmt',
+			null,
+			[
+				[
+					['cmt-2', 'cmt-1', ['899119810307', ['876371853259']], 1],
+					1794586100000,
+					null,
+					null,
+					['33448387591'],
+					null,
+					null,
+					null,
+					[1],
+					null,
+					null,
+					['edu.rt', 'Thanks!', null, null, [null, '<div>Thanks!</div>']]
+				]
+			]
+		])
+	).toEqual([
+		{
+			id: 'cmt-2',
+			authorId: '33448387591',
+			text: 'Thanks!',
+			html: '<div>Thanks!</div>',
+			createdAt: 1794586100000,
+			parentId: 'cmt-1'
+		}
+	]);
+});

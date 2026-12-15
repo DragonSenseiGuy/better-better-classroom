@@ -7,6 +7,7 @@ import { runAs } from './tenant';
 import {
 	applyContent,
 	applyCourses,
+	clearCourseContent,
 	deleteMeta,
 	getCourse,
 	getMeta,
@@ -218,5 +219,36 @@ test('setCourseOrder reorders atomically and ignores unknown ids', () => {
 		]);
 		expect(setCourseOrder(['r3', 'r1', 'r2'])).toEqual([]);
 		expect(setCourseOrder([])).toEqual([]);
+	});
+});
+
+test('comments are cached per course and cleared with the course', () => {
+	runAs('store-test-comments', () => {
+		applyCourses([course('cc1'), course('cc2')]);
+		const row = (id: string, workId: string, text: string) => ({
+			id,
+			courseId: 'cc1',
+			workId,
+			authorId: 'u1',
+			mine: false,
+			text,
+			updatedAt: 10
+		});
+		const changes = applyContent(
+			'comments',
+			'cc1',
+			[row('cm1', 'w1', 'first'), row('cm2', 'w1', 'second')],
+			true
+		);
+		expect(changes.map((c) => c.type)).toEqual(['insert', 'insert']);
+		expect(listByCourse('comments', 'cc1').map((c) => c.text)).toEqual(['first', 'second']);
+		// A second load of the same thread is stable, so it broadcasts nothing.
+		expect(
+			applyContent('comments', 'cc1', [row('cm1', 'w1', 'first'), row('cm2', 'w1', 'second')], true)
+		).toEqual([]);
+		clearCourseContent('cc2');
+		expect(listByCourse('comments', 'cc1')).toHaveLength(2);
+		clearCourseContent('cc1');
+		expect(listByCourse('comments', 'cc1')).toEqual([]);
 	});
 });

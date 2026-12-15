@@ -12,7 +12,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import StatusBadge from '#lib/components/status-badge.svelte';
 	import Attachments from '#lib/components/attachments.svelte';
-	import ClassComments from '#lib/components/class-comments.svelte';
+	import PostComments from '#lib/components/post-comments.svelte';
 	import RichText from '#lib/components/rich-text.svelte';
 	import { formatDateLong, formatDateTime, formatDue, formatRelative } from '#lib/format.ts';
 	import { displayName } from '#lib/course.ts';
@@ -204,7 +204,7 @@
 			{/if}
 			<Separator class="my-6" />
 			<PrivateComments work={w} {teacherName} />
-			<ClassComments courseId={w.courseId} workId={w.id} />
+			<PostComments courseId={w.courseId} workId={w.id} title="Class comments" />
 		</aside>
 	</div>
 {/if}

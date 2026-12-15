@@ -1127,6 +1127,8 @@ export type WebComment = {
 	text: string;
 	html?: string;
 	createdAt?: number;
+	/** Parent comment id when this is a reply. */
+	parentId?: string;
 };
 
 const escapeHtml = (s: string) =>
@@ -1208,10 +1210,14 @@ export async function writeClassComment(
 	workId: string,
 	courseId: string,
 	text: string,
-	commentId?: string
+	commentId?: string,
+	parentId?: string
 ): Promise<WebComment | null> {
 	const postKey = `[${workId},[${courseId}]]`;
-	const commentKey = `[${commentId ?? 'null'},null,${postKey},1]`;
+	// The key's second slot is the parent comment (null on a top-level
+	// comment), read back by parseComment. A reply therefore differs from a
+	// new comment only in that slot.
+	const commentKey = `[${commentId ?? 'null'},${parentId ?? 'null'},${postKey},1]`;
 	const args = `[[${verb === 'create' ? 2 : 4}],[[${commentKey},${commentProto(commentKey, studentId, text)}]],${COMMENT_MASK}]`;
 	const payload = await callRpc(
 		jar,
@@ -1247,7 +1253,9 @@ function parseComment(node: Json): WebComment | null {
 		authorId: author != null ? String(author) : '',
 		text: typeof rich?.[1] === 'string' ? rich[1] : '',
 		html: Array.isArray(box) && typeof box[1] === 'string' ? box[1] : undefined,
-		createdAt
+		createdAt,
+		// Key slot 1 holds the parent comment on a reply and null otherwise.
+		parentId: head[1] != null ? String(head[1]) : undefined
 	};
 }
 

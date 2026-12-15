@@ -27,6 +27,7 @@ export const materials = define('materials');
 export const announcements = define('announcements');
 export const topics = define('topics');
 export const submissions = define('submissions');
+export const comments = define('comments');
 export const dismissals = define('dismissals');
 
 export const all = {
@@ -36,5 +37,6 @@ export const all = {
 	announcements,
 	topics,
 	submissions,
+	comments,
 	dismissals
 } as const;

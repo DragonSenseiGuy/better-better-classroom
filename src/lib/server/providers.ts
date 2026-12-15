@@ -104,6 +104,35 @@ export type RawSubmission = {
 
 export type RawSubmissionAction = { submission: RawSubmission };
 
+export type RawComment = {
+	id: string;
+	authorId: string;
+	author?: { name?: string; email?: string; photoUrl?: string };
+	text: string;
+	html?: string;
+	createdAt?: number;
+	/** Parent comment id when this is a reply. */
+	parentId?: string;
+	/** Set when the source knows the comment is the signed-in student's. */
+	mine?: boolean;
+};
+
+/**
+ * Class comments on a post, keyed by the post's id (coursework, material or
+ * announcement). The Apps Script connection serves these through the web
+ * client's own RPCs; the session fallback uses the same calls with cookies.
+ */
+export type CommentSource = {
+	list(courseId: string, workId: string): Promise<RawComment[]>;
+	post(
+		courseId: string,
+		workId: string,
+		text: string,
+		parentId?: string
+	): Promise<RawComment | null>;
+	remove(courseId: string, workId: string, commentId: string): Promise<void>;
+};
+
 export type RawCourseContent = {
 	partial?: boolean;
 	courseWork?: RawCourseWork[];
@@ -132,6 +161,9 @@ export type RecordSource = {
 		workId: string,
 		submissionId: string
 	): Promise<RawSubmissionAction>;
+	/** A new post on the course stream, echoed as the created announcement. */
+	postStream?(courseId: string, text: string): Promise<RawAnnouncement>;
+	comments?: CommentSource;
 };
 
 /**
@@ -158,11 +190,7 @@ export type Enricher = {
 	};
 	/** Class comments: same thread UI, keyed on the post instead of the
 	 * student's submission. */
-	classComments?: {
-		list(courseId: string, workId: string): Promise<Comment[]>;
-		post(courseId: string, workId: string, text: string): Promise<Comment | null>;
-		remove(courseId: string, workId: string, commentId: string): Promise<void>;
-	};
+	classComments?: CommentSource;
 	/** Attachments on the post itself (coursework or material), as the
 	 * details page shows them; the stream only references them by id. */
 	postAttachments?(courseId: string, workId: string): Promise<Attachment[]>;

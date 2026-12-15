@@ -13,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkItem from '#lib/components/work-item.svelte';
 	import Announcement from '#lib/components/announcement.svelte';
+	import StreamComposer from '#lib/components/stream-composer.svelte';
 	import { formatRelative } from '#lib/format.ts';
 	import { courseLabel, displayName, isArchived } from '#lib/course.ts';
 	import { pluralize } from '#lib/text.ts';
@@ -331,12 +332,15 @@
 				</div>
 			{/if}
 		</Tabs.Content>
-		<Tabs.Content value="stream" class="mt-2 divide-y divide-border/60">
-			{#each streamQuery.data as item (item.id)}
-				<Announcement {item} {course} showCourse={false} />
-			{:else}
-				<p class="py-6 text-sm text-muted-foreground">No announcements in this course.</p>
-			{/each}
+		<Tabs.Content value="stream" class="mt-2">
+			<StreamComposer courseId={course.id} canPost={page.data.snapshot.source === 'apps-script'} />
+			<div class="divide-y divide-border/60">
+				{#each streamQuery.data as item (item.id)}
+					<Announcement {item} {course} showCourse={false} comments />
+				{:else}
+					<p class="py-6 text-sm text-muted-foreground">No announcements in this course.</p>
+				{/each}
+			</div>
 		</Tabs.Content>
 		<Tabs.Content value="people" class="mt-4">
 			<h2 class="text-base font-semibold tracking-tight">Teachers</h2>

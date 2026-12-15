@@ -16,6 +16,19 @@ function doGet(e) {
 			return respond(
 				submissionAction(params.action, params.course, params.work, params.submission)
 			);
+		if (params.post) return respond(createPost(params.course, params.text));
+		if (params.comments) return respond(classComments(params.course, params.work));
+		if (params.comment)
+			return respond(
+				writeClassComment(params.comment, {
+					course: params.course,
+					work: params.work,
+					text: params.text,
+					comment: params.commentId,
+					parent: params.parent,
+					student: params.student
+				})
+			);
 		if (params.course && params.lookup) return respond(lookup(params.course, params.users));
 		if (params.course) return respond(courseContent(params.course, since, params.work !== '0'));
 		return respond(overview(since));
@@ -191,6 +204,187 @@ function submissionAction(action, courseId, workId, submissionId) {
 	else if (action === 'reclaim') withRetry(() => api.reclaim({}, courseId, workId, submissionId));
 	else throw new Error('unknown action ' + action);
 	return { submission: slimSubmission(withRetry(() => api.get(courseId, workId, submissionId))) };
+}
+
+// ---- stream posts and class comments ---------------------------------------
+//
+// The Classroom REST API has no comments resource, so both comment reads and
+// writes go through the same internal RPCs the web client calls
+// (src/lib/server/classroom-web.ts holds the captured payloads), with the
+// script owner's OAuth token in place of a browser cookie. A stream post is
+// a real REST announcement, which Google permits only where the course
+// allows posting; its refusal is passed through unchanged.
+
+const COMMENT_QUERY_RPC = 'sLc6hf';
+const COMMENT_WRITE_RPC = 'jOFnxd';
+const PROFILE_RPC = 'UG41I';
+const COMMENT_MASK = '[1,1,1,1,null,null,[1],1,null,3,[1,null,1]]';
+
+function createPost(courseId, text) {
+	if (!courseId || !text) throw new Error('course and text are required');
+	const created = Classroom.Courses.Announcements.create(
+		{ text: text, state: 'PUBLISHED' },
+		courseId
+	);
+	const announcement = slimAnnouncement(created);
+	// The echo may omit the author; fill it so the app can label the post as
+	// the signed-in student's own.
+	announcement.creatorUserId = announcement.creatorUserId || profile().id;
+	return { announcement: announcement };
+}
+
+function classComments(courseId, workId) {
+	if (!courseId || !workId) throw new Error('course and work are required');
+	const args = `[[100,null,1,0],${COMMENT_MASK},[[null,null,[2,3]],[[${workId},[${courseId}]]],null,null,[[2]]]]`;
+	const payload = classroomRpc(COMMENT_QUERY_RPC, args, '/u/0/c/' + encodeId(courseId));
+	const entries = Array.isArray(payload) && Array.isArray(payload[2]) ? payload[2] : [];
+	const comments = entries.map(parseComment).filter(Boolean);
+	const authors = fetchProfiles(
+		comments.map(function (c) {
+			return c.authorId;
+		})
+	);
+	comments.forEach(function (c) {
+		if (authors[c.authorId]) c.author = authors[c.authorId];
+	});
+	return { comments: comments };
+}
+
+function writeClassComment(verb, params) {
+	if (verb !== 'create' && verb !== 'delete') throw new Error('unknown comment action ' + verb);
+	if (!params.course || !params.work) throw new Error('course and work are required');
+	if (verb === 'create' && !params.text) throw new Error('text is required');
+	const postKey = '[' + params.work + ',[' + params.course + ']]';
+	// Key slot 1 is the parent comment: a reply carries it, a new top-level
+	// comment leaves it null (parseComment reads the same slot back).
+	const key =
+		'[' + (params.comment || 'null') + ',' + (params.parent || 'null') + ',' + postKey + ',1]';
+	const author = params.student ? '[' + params.student + ']' : 'null';
+	const rich = JSON.stringify([
+		'edu.rt',
+		params.text || '',
+		null,
+		null,
+		[null, escapeHtml(params.text || '')]
+	]);
+	const proto =
+		'[' + key + ',null,null,null,' + author + ',null,null,null,[1],null,null,' + rich + ']';
+	const args = `[[${verb === 'create' ? 2 : 4}],[[${key},${proto}]],${COMMENT_MASK}]`;
+	const payload = classroomRpc(
+		COMMENT_WRITE_RPC,
+		args,
+		'/u/0/c/' + encodeId(params.course) + '/a/' + encodeId(params.work) + '/details'
+	);
+	const record = Array.isArray(payload) && Array.isArray(payload[1]) ? payload[1][0] : null;
+	const created = parseComment(record);
+	if (created && params.student) created.mine = true;
+	return { comment: created };
+}
+
+/** Classroom paths base64-encode ids, matching the web app (see encodeCourseId). */
+function encodeId(id) {
+	return Utilities.base64Encode(String(id));
+}
+
+function classroomRpc(rpc, args, path) {
+	const url =
+		'https://classroom.google.com/u/0/_/ClassroomUi/data/batchexecute' +
+		'?rpcids=' +
+		rpc +
+		'&source-path=' +
+		encodeURIComponent(path) +
+		'&hl=en&soc-app=1&soc-platform=1&soc-device=1&rt=c';
+	const response = UrlFetchApp.fetch(url, {
+		method: 'post',
+		contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
+		headers: {
+			Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+			'x-same-domain': '1'
+		},
+		payload: 'f.req=' + encodeURIComponent(JSON.stringify([[[rpc, args, null, 'generic']]])),
+		muteHttpExceptions: true
+	});
+	const status = response.getResponseCode();
+	if (status === 401 || status === 403)
+		throw new Error('Classroom rejected the script session (' + status + ').');
+	if (status !== 200) throw new Error('Classroom responded ' + status);
+	return parseRpc(response.getContentText());
+}
+
+/** batchexecute replies are `)]}'\n<length>\n<json array>`; take the first payload. */
+function parseRpc(text) {
+	const start = String(text).indexOf('[');
+	if (start < 0) throw new Error('Classroom returned an unexpected reply');
+	let entries;
+	try {
+		entries = JSON.parse(String(text).slice(start));
+	} catch (err) {
+		throw new Error('Classroom returned an unexpected reply');
+	}
+	for (let i = 0; i < entries.length; i++) {
+		const entry = entries[i];
+		if (Array.isArray(entry) && entry[0] === 'wrb.fr' && typeof entry[2] === 'string')
+			return JSON.parse(entry[2]);
+	}
+	throw new Error('Classroom did not answer the request');
+}
+
+function parseComment(node) {
+	if (!Array.isArray(node) || !Array.isArray(node[0]) || node[0][0] == null) return null;
+	const rich = node.filter(function (v) {
+		return Array.isArray(v) && v[0] === 'edu.rt';
+	})[0];
+	const author = Array.isArray(node[4]) ? node[4][0] : undefined;
+	const box = rich && rich[4];
+	let createdAt;
+	for (let i = 1; i < 4; i++) {
+		const value = node[i];
+		if (typeof value === 'number' && value > 1000000000000) {
+			createdAt = value;
+			break;
+		}
+	}
+	return {
+		id: String(node[0][0]),
+		authorId: author != null ? String(author) : '',
+		text: rich && typeof rich[1] === 'string' ? rich[1] : '',
+		html: Array.isArray(box) && typeof box[1] === 'string' ? box[1] : undefined,
+		createdAt: createdAt,
+		parentId: node[0][1] != null ? String(node[0][1]) : undefined
+	};
+}
+
+function fetchProfiles(ids) {
+	const unique = ids.filter(function (id, i) {
+		return id && ids.indexOf(id) === i;
+	});
+	const out = {};
+	if (!unique.length) return out;
+	const list = unique
+		.map(function (id) {
+			return '[null,[' + id + ']]';
+		})
+		.join(',');
+	const payload = classroomRpc(
+		PROFILE_RPC,
+		'[[null,null,1,0],[1,1,null,1,null,1,null,null,1,1,1,1,null,null,1],[[null,[' + list + ']]]]',
+		'/u/0/h'
+	);
+	const entries = Array.isArray(payload) && Array.isArray(payload[2]) ? payload[2] : [];
+	entries.forEach(function (entry) {
+		if (!Array.isArray(entry) || !Array.isArray(entry[0]) || entry[0][0] == null) return;
+		const photo = typeof entry[4] === 'string' ? entry[4] : undefined;
+		out[String(entry[0][0])] = {
+			name: typeof entry[1] === 'string' ? entry[1] : undefined,
+			email: typeof entry[2] === 'string' ? entry[2] : undefined,
+			photoUrl: photo && photo.indexOf('//') === 0 ? 'https:' + photo : photo
+		};
+	});
+	return out;
+}
+
+function escapeHtml(s) {
+	return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function listTopics(courseId) {

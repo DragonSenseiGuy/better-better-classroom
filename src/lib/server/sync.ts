@@ -1,4 +1,4 @@
-import type { RawCourseContent, RawTeacher } from './providers';
+import type { CommentSource, RawComment, RawCourseContent, RawTeacher } from './providers';
 import { warmAvatars } from './avatars';
 import { config, isConfigured } from './config';
 import { errorMessage } from './http';
@@ -7,13 +7,14 @@ import { rebuildSearchIndex } from './search';
 import { pushConfigured, sendPush } from './push';
 import { notifyPayloads } from '#lib/shared/notify.ts';
 import { isArchived } from '#lib/course.ts';
-import { enrichers, recordSource } from './providers';
+import { enrichers, recordProvider, recordSource } from './providers';
 import {
 	applyContent,
 	applyCourses,
 	clearCourseContent,
 	getCourse,
 	getMeta,
+	getProfile,
 	getSyncStatus,
 	hideCourse,
 	listAll,
@@ -26,14 +27,23 @@ import {
 	setCourseOrder,
 	setDismissed,
 	touchCourseSynced,
-	CONTENT_TABLE_LIST,
+	COURSE_TABLE_LIST,
 	type ContentTable,
+	type CourseTable,
 	type CoursePrefs
 } from './store';
 import { db, listUserIds } from './db';
 import { perUser, runAs } from './tenant';
 import { dueAt, ms, updatedAtMs } from './time';
-import type { Attachment, Change, CollectionName, SyncStatus, Teacher } from '#lib/shared/types.ts';
+import type {
+	Attachment,
+	Change,
+	CollectionName,
+	StoredComment,
+	SyncStatus,
+	Teacher
+} from '#lib/shared/types.ts';
+import { findWebIdByEmail } from './web-session';
 import { handInBlocker } from '#lib/shared/hand-in.ts';
 
 type UserSync = {
@@ -434,9 +444,9 @@ export function updateCourseOrder(ids: string[]) {
 function cullPreLazyContent() {
 	if (getMeta<number>('archivedLazyCleanupV1')) return;
 	const doomed = listAll('courses').filter(isArchived);
-	const found = new Map<ContentTable, { id: string }[]>();
+	const found = new Map<CourseTable, { id: string }[]>();
 	for (const c of doomed)
-		for (const table of CONTENT_TABLE_LIST) {
+		for (const table of COURSE_TABLE_LIST) {
 			const rows = listByCourse(table, c.id);
 			if (rows.length) found.set(table, [...(found.get(table) ?? []), ...rows]);
 		}
@@ -521,6 +531,94 @@ export async function submissionAction(
 	const result = await recordSource().submissionAction(action, courseId, workId, submissionId);
 	const [row] = shapeContent(courseId, { submissions: [result.submission] }).submissions;
 	publish('submissions', applyContent('submissions', courseId, [row], true));
+	return row;
+}
+
+/**
+ * Class comments are a record capability on the Apps Script connection and an
+ * enrichment one on the session; the script wins when both exist, matching
+ * every other write path.
+ */
+function commentSource(): CommentSource {
+	const comments = recordProvider()?.records?.comments;
+	if (comments) return comments;
+	const enricher = enrichers().find((p) => p.enrich.classComments);
+	if (enricher?.enrich.classComments) return enricher.enrich.classComments;
+	throw new Error('Comments need an Apps Script connection or a Classroom session.');
+}
+
+function commentRow(
+	courseId: string,
+	workId: string,
+	raw: RawComment,
+	mine: boolean
+): StoredComment {
+	return {
+		id: raw.id,
+		courseId,
+		workId,
+		parentId: raw.parentId,
+		authorId: raw.authorId,
+		author: raw.author,
+		mine: mine || raw.mine === true,
+		text: raw.text,
+		html: raw.html,
+		createdAt: raw.createdAt,
+		// Stable across loads so an unchanged thread does not rebroadcast;
+		// comments are ordered by their creation time in the UI.
+		updatedAt: raw.createdAt ?? Date.now()
+	};
+}
+
+const mineBy = (raw: RawComment) => {
+	const me = findWebIdByEmail();
+	if (me && raw.authorId === me) return true;
+	// The script's web ids differ from the REST profile id, but both sides
+	// carry the account's email, which is what the cache stores.
+	const email = getProfile()?.email?.toLowerCase();
+	return Boolean(email && raw.author?.email?.toLowerCase() === email);
+};
+
+export async function listComments(courseId: string, workId: string): Promise<StoredComment[]> {
+	const rows = (await commentSource().list(courseId, workId)).map((raw) =>
+		commentRow(courseId, workId, raw, mineBy(raw))
+	);
+	// Loading a thread refreshes the cache for every open tab; it is not new
+	// activity, so it must not push a notification.
+	publish('comments', applyContent('comments', courseId, rows, true), { silent: true });
+	return rows;
+}
+
+export async function postComment(
+	courseId: string,
+	workId: string,
+	text: string,
+	parentId?: string
+): Promise<StoredComment> {
+	const raw = await commentSource().post(courseId, workId, text, parentId);
+	if (!raw) throw new Error('Classroom did not return the new comment.');
+	const row = commentRow(courseId, workId, { ...raw, parentId: raw.parentId ?? parentId }, true);
+	publish('comments', applyContent('comments', courseId, [row], true));
+	return row;
+}
+
+export async function removeComment(courseId: string, workId: string, commentId: string) {
+	await commentSource().remove(courseId, workId, commentId);
+	const existing = listByCourse('comments', courseId).find((c) => c.id === commentId);
+	db().query('DELETE FROM comments WHERE id = ?').run(commentId);
+	if (existing) publish('comments', [{ type: 'delete', key: commentId, value: existing }]);
+}
+
+export async function postStream(courseId: string, text: string) {
+	const source = recordSource();
+	if (!source.postStream)
+		throw new Error('Posting to the stream needs the Apps Script connection.');
+	const raw = await source.postStream(courseId, text);
+	const [row] = shapeContent(courseId, { announcements: [raw] }).announcements;
+	// Your own post is not news to you; other tabs pick it up from the change.
+	publish('announcements', applyContent('announcements', courseId, [row], true), {
+		silent: true
+	});
 	return row;
 }
 
