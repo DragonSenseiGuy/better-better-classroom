@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { gradePercent, type WorkSummary } from '#lib/work.ts';
+	import { gradePercent, gradeTotals, type WorkSummary } from '#lib/work.ts';
 	import { formatDue } from '#lib/format.ts';
 	import { pluralize } from '#lib/text.ts';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -12,12 +12,7 @@
 			.filter((w) => w.assignedGrade !== undefined)
 			.sort((a, b) => (b.dueAt ?? b.updatedAt) - (a.dueAt ?? a.updatedAt))
 	);
-	const totals = $derived.by(() => {
-		const scored = graded.filter((w) => w.maxPoints);
-		const earned = scored.reduce((n, w) => n + (w.assignedGrade ?? 0), 0);
-		const possible = scored.reduce((n, w) => n + (w.maxPoints ?? 0), 0);
-		return { earned, possible, percent: possible ? Math.round((earned / possible) * 100) : null };
-	});
+	const totals = $derived(gradeTotals(graded));
 </script>
 
 {#if graded.length === 0}

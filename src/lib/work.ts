@@ -55,6 +55,19 @@ export const statusRank = (status: WorkStatus) =>
 export const gradePercent = (w: { assignedGrade?: number; maxPoints?: number }) =>
 	w.maxPoints && w.assignedGrade !== undefined ? (w.assignedGrade / w.maxPoints) * 100 : null;
 
+/** Course-wide grade from the graded work, the way Classroom's total-points
+ * view adds it up. Ungraded work and work without points are left out. */
+export function gradeTotals(work: { assignedGrade?: number; maxPoints?: number }[]) {
+	let earned = 0;
+	let possible = 0;
+	for (const w of work) {
+		if (w.assignedGrade === undefined || !w.maxPoints) continue;
+		earned += w.assignedGrade;
+		possible += w.maxPoints;
+	}
+	return { earned, possible, percent: possible ? Math.round((earned / possible) * 100) : null };
+}
+
 export const byDue = (
 	a: { dueAt?: number; updatedAt: number },
 	b: { dueAt?: number; updatedAt: number }
