@@ -7,7 +7,7 @@
 	import { topicById } from '#lib/db/queries.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Attachments from '#lib/components/attachments.svelte';
-	import ClassComments from '#lib/components/class-comments.svelte';
+	import PostComments from '#lib/components/post-comments.svelte';
 	import RichText from '#lib/components/rich-text.svelte';
 	import { formatRelative } from '#lib/format.ts';
 	import { displayName } from '#lib/course.ts';
@@ -93,7 +93,7 @@
 	{/if}
 	{#if m.courseId}
 		<div class="mt-8 max-w-lg">
-			<ClassComments courseId={m.courseId} workId={m.id} />
+			<PostComments courseId={m.courseId} workId={m.id} title="Class comments" />
 		</div>
 	{/if}
 {/if}

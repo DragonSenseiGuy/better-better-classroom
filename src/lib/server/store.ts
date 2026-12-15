@@ -32,13 +32,21 @@ const CONTENT_TABLES = [
 export type ContentTable = (typeof CONTENT_TABLES)[number];
 export const CONTENT_TABLE_LIST: ContentTable[] = [...CONTENT_TABLES];
 
+/**
+ * Rows keyed by course. Comments are loaded per post rather than by the sync
+ * walk, but they share the course lifecycle: hiding or archiving a course
+ * clears its threads along with its posts.
+ */
+export type CourseTable = ContentTable | 'comments';
+export const COURSE_TABLE_LIST: CourseTable[] = [...CONTENT_TABLES, 'comments'];
+
 const parse = <T>(rows: Row[]) => rows.map((r) => JSON.parse(r.data) as T);
 
 export function listAll<K extends CollectionName>(table: K): RowOf[K][] {
 	return parse<RowOf[K]>(db().query(`SELECT id, data FROM ${table}`).all() as Row[]);
 }
 
-export function listByCourse<K extends ContentTable>(table: K, courseId: string): RowOf[K][] {
+export function listByCourse<K extends CourseTable>(table: K, courseId: string): RowOf[K][] {
 	return parse<RowOf[K]>(
 		db().query(`SELECT id, data FROM ${table} WHERE courseId = ?`).all(courseId) as Row[]
 	);
@@ -208,6 +216,7 @@ export function snapshot(sync: SyncStatus): Snapshot {
 		announcements: listAll('announcements'),
 		topics: listAll('topics'),
 		submissions: listAll('submissions'),
+		comments: listAll('comments'),
 		dismissals: listAll('dismissals'),
 		profile: getProfile(),
 		sync,
@@ -279,7 +288,7 @@ export function updateCourse(
 
 export function clearCourseContent(courseId: string): void {
 	const d = db();
-	for (const table of CONTENT_TABLES)
+	for (const table of COURSE_TABLE_LIST)
 		d.query(`DELETE FROM ${table} WHERE courseId = ?`).run(courseId);
 }
 
@@ -426,7 +435,7 @@ export function touchCourseSynced(courseId: string) {
 	return updateCourse(courseId, (prev) => ({ ...prev, lastSyncedAt: Date.now() }));
 }
 
-export function applyContent<K extends ContentTable>(
+export function applyContent<K extends CourseTable>(
 	table: K,
 	courseId: string,
 	incoming: RowOf[K][],

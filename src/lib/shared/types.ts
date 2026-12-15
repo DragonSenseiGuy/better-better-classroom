@@ -103,12 +103,22 @@ export type KeepAlive = {
 
 export type Comment = {
 	id: string;
+	/** Parent comment id when this is a reply, absent on top-level comments. */
+	parentId?: string;
 	authorId: string;
 	author?: Author;
 	mine: boolean;
 	text: string;
 	html?: string;
 	createdAt?: number;
+};
+
+/** A comment as cached for live queries: it also knows its post and when the
+ * row last changed. */
+export type StoredComment = Comment & {
+	courseId: string;
+	workId: string;
+	updatedAt: number;
 };
 
 export type SubmissionFile = { driveId: string; title?: string; mime: string; url?: string };
@@ -166,6 +176,7 @@ export type CollectionName =
 	| 'announcements'
 	| 'topics'
 	| 'submissions'
+	| 'comments'
 	| 'dismissals';
 
 export type RowOf = {
@@ -175,6 +186,7 @@ export type RowOf = {
 	announcements: Announcement;
 	topics: Topic;
 	submissions: Submission;
+	comments: StoredComment;
 	dismissals: Dismissal;
 };
 

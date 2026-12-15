@@ -1,7 +1,10 @@
 import { errorMessage } from './http';
 import { getConnection } from './store';
+import { findWebIdByEmail } from './web-session';
 import type {
 	Provider,
+	RawAnnouncement,
+	RawComment,
 	RawCourseContent,
 	RawLookup,
 	RawOverview,
@@ -185,6 +188,46 @@ export const appsScriptProvider: Provider = {
 				course: courseId,
 				work: workId,
 				submission: submissionId
-			})
+			}),
+		postStream: async (courseId, text) => {
+			const body = await fetchAppsScript<{ announcement: RawAnnouncement }>({
+				post: '1',
+				course: courseId,
+				text
+			});
+			return body.announcement;
+		},
+		comments: {
+			list: async (courseId, workId) => {
+				const body = await fetchAppsScript<{ comments: RawComment[] }>({
+					comments: '1',
+					course: courseId,
+					work: workId
+				});
+				return body.comments ?? [];
+			},
+			post: async (courseId, workId, text, parentId) => {
+				// The write proto carries the author's web id; pass the one the
+				// sync learned when a session was ever connected.
+				const student = findWebIdByEmail();
+				const body = await fetchAppsScript<{ comment: RawComment | null }>({
+					comment: 'create',
+					course: courseId,
+					work: workId,
+					text,
+					...(parentId ? { parent: parentId } : {}),
+					...(student ? { student } : {})
+				});
+				return body.comment ?? null;
+			},
+			remove: async (courseId, workId, commentId) => {
+				await fetchAppsScript({
+					comment: 'delete',
+					course: courseId,
+					work: workId,
+					commentId
+				});
+			}
+		}
 	}
 };

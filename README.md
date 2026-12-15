@@ -46,6 +46,8 @@ Three ways to connect:
 - **Session-record (no script, no grades).** The cookie fallback on `/setup`; syncs courses/posts/people without a deployment.
 - **Session-enrichment in Settings.** Adds formatted post text, classmates, comments, attachments, and hand-in onto a script connection (or onto session-record rows); shares the same stored cookie as the record fallback (`/api/session` runs a full record sync, `/api/rich` runs enrichment only).
 
+Participating works in both modes with the same provider split: class comments and replies go through the Apps Script deployment when it is connected and through the stored cookie otherwise, and stream posts use the deployment's own Classroom API session. Every write lands in the tenant cache and goes out over the event stream, so other open tabs update without a refresh.
+
 ## Deploying
 
 Docker (primary, persistent) is defined by `Dockerfile`: a long-lived Bun

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS materials (id TEXT PRIMARY KEY, courseId TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS announcements (id TEXT PRIMARY KEY, courseId TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS topics (id TEXT PRIMARY KEY, courseId TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS submissions (id TEXT PRIMARY KEY, courseId TEXT NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, courseId TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dismissals (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pushSubscriptions (endpoint TEXT PRIMARY KEY, data TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -24,6 +25,7 @@ CREATE INDEX IF NOT EXISTS materials_course ON materials(courseId);
 CREATE INDEX IF NOT EXISTS announcements_course ON announcements(courseId);
 CREATE INDEX IF NOT EXISTS topics_course ON topics(courseId);
 CREATE INDEX IF NOT EXISTS submissions_course ON submissions(courseId);
+CREATE INDEX IF NOT EXISTS comments_course ON comments(courseId);
 `;
 
 // Vercel functions run on Node, where `bun:sqlite` does not exist — and a

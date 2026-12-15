@@ -6,18 +6,33 @@
 	import { displayName } from '#lib/course.ts';
 	import CourseDot from '#lib/components/course-dot.svelte';
 	import type { Announcement, Course } from '#lib/shared/types.ts';
+	import PostComments from '#lib/components/post-comments.svelte';
+	import { page } from '$app/state';
 
 	let {
 		item,
 		course,
 		showCourse = true,
-		clamp = false
-	}: { item: Announcement; course: Course; showCourse?: boolean; clamp?: boolean } = $props();
+		clamp = false,
+		comments = false
+	}: {
+		item: Announcement;
+		course: Course;
+		showCourse?: boolean;
+		clamp?: boolean;
+		comments?: boolean;
+	} = $props();
 	let expanded = $state(false);
 	const long = $derived(clamp && (item.text.length > 400 || item.text.split('\n').length > 6));
 	const author = $derived(
 		[...course.teachers, ...(course.people ?? [])].find((t) => t.userId === item.creatorUserId) ??
 			item.author
+	);
+	// A student's own stream post has no teacher in the roster to name it.
+	const mine = $derived(
+		!author?.name &&
+			item.creatorUserId !== undefined &&
+			item.creatorUserId === page.data.snapshot?.profile?.id
 	);
 </script>
 
@@ -28,7 +43,7 @@
 	<UserAvatar src={author?.photoUrl} name={author?.name} class="size-8" fallbackClass="text-xs" />
 	<div class="min-w-0 flex-1">
 		<div class="flex flex-wrap items-baseline gap-x-2 text-sm">
-			<span class="font-medium">{author?.name ?? 'Teacher'}</span>
+			<span class="font-medium">{author?.name ?? (mine ? 'You' : 'Teacher')}</span>
 			{#if showCourse}
 				<a
 					href={`/courses/${item.courseId}`}
@@ -70,6 +85,9 @@
 		{/if}
 		{#if item.materials.length}
 			<div class="mt-3 max-w-md"><Attachments items={item.materials} /></div>
+		{/if}
+		{#if comments}
+			<PostComments courseId={item.courseId} workId={item.id} collapsible />
 		{/if}
 	</div>
 </article>
