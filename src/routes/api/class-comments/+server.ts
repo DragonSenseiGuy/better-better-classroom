@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { readJson, upstream, workIds } from '#lib/server/http.ts';
-import { listComments, postComment, removeComment } from '#lib/server/sync.ts';
+import { editComment, listComments, postComment, removeComment } from '#lib/server/sync.ts';
 
 export const GET: RequestHandler = async ({ url }) => {
 	const { courseId, workId } = workIds(url);
@@ -21,6 +21,21 @@ export const POST: RequestHandler = async ({ request }) => {
 		error(400, 'parentId must be a comment id');
 	const parentId = body.parentId || undefined;
 	return json({ comment: await upstream(() => postComment(courseId, workId, text, parentId)) });
+};
+
+export const PATCH: RequestHandler = async ({ request }) => {
+	const body = await readJson<{
+		courseId: string;
+		workId: string;
+		commentId: string;
+		text: string;
+	}>(request);
+	const { courseId, workId, commentId } = body;
+	if (typeof courseId !== 'string' || typeof workId !== 'string' || typeof commentId !== 'string')
+		error(400, 'courseId, workId and commentId are required');
+	const text = typeof body.text === 'string' ? body.text.trim() : '';
+	if (!text) error(400, 'text is required');
+	return json({ comment: await upstream(() => editComment(courseId, workId, commentId, text)) });
 };
 
 export const DELETE: RequestHandler = async ({ request }) => {

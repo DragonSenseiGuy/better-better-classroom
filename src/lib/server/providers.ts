@@ -130,6 +130,12 @@ export type CommentSource = {
 		text: string,
 		parentId?: string
 	): Promise<RawComment | null>;
+	edit(
+		courseId: string,
+		workId: string,
+		commentId: string,
+		text: string
+	): Promise<RawComment | null>;
 	remove(courseId: string, workId: string, commentId: string): Promise<void>;
 };
 

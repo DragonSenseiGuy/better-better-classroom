@@ -57,6 +57,8 @@ export const classComments = {
 		api.get<{ comments: Comment[] }>('/api/class-comments', ref).then((r) => r.comments),
 	post: (ref: WorkRef, text: string, parentId?: string) =>
 		api.post('/api/class-comments', { ...ref, text, ...(parentId ? { parentId } : {}) }),
+	edit: (ref: WorkRef, commentId: string, text: string) =>
+		send('/api/class-comments', withBody('PATCH', { ...ref, commentId, text })),
 	remove: (ref: WorkRef, commentId: string) => api.del('/api/class-comments', { ...ref, commentId })
 };
 

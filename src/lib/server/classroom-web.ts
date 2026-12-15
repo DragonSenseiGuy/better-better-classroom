@@ -1194,6 +1194,34 @@ export async function writeComment(
 	return parseComment(record as Json);
 }
 
+export type CommentVerb = 'create' | 'edit' | 'delete';
+
+const COMMENT_VERB: Record<CommentVerb, number> = { create: 2, edit: 3, delete: 4 };
+
+/**
+ * The write payload for a class comment. Create and delete were captured;
+ * edit is the same proto with verb 3 and the trailing "edited" flag, modeled
+ * from the web client and not exercised against a live account.
+ */
+export function buildClassCommentArgs(options: {
+	verb: CommentVerb;
+	workId: string;
+	courseId: string;
+	text: string;
+	authorId: string;
+	commentId?: string;
+	parentId?: string;
+}): string {
+	const postKey = `[${options.workId},[${options.courseId}]]`;
+	// The key's second slot is the parent comment (null on a top-level
+	// comment), read back by parseComment. A reply therefore differs from a
+	// new comment only in that slot.
+	const key = `[${options.commentId ?? 'null'},${options.parentId ?? 'null'},${postKey},1]`;
+	const proto = commentProto(key, options.authorId, options.text);
+	const edited = options.verb === 'edit' ? ',[true]' : '';
+	return `[[${COMMENT_VERB[options.verb]}],[[${key},${proto}${edited}]],${COMMENT_MASK}]`;
+}
+
 /**
  * Class comments sit directly on the post, not on a submission: the comment
  * key's parent is the post key [workId,[courseId]] and its kind is 1 (vs the
@@ -1202,7 +1230,7 @@ export async function writeComment(
  * is a state change visible to the whole class.
  */
 export async function writeClassComment(
-	verb: 'create' | 'delete',
+	verb: CommentVerb,
 	jar: CookieJar,
 	authuser: number,
 	tokens: WebTokens,
@@ -1213,12 +1241,15 @@ export async function writeClassComment(
 	commentId?: string,
 	parentId?: string
 ): Promise<WebComment | null> {
-	const postKey = `[${workId},[${courseId}]]`;
-	// The key's second slot is the parent comment (null on a top-level
-	// comment), read back by parseComment. A reply therefore differs from a
-	// new comment only in that slot.
-	const commentKey = `[${commentId ?? 'null'},${parentId ?? 'null'},${postKey},1]`;
-	const args = `[[${verb === 'create' ? 2 : 4}],[[${commentKey},${commentProto(commentKey, studentId, text)}]],${COMMENT_MASK}]`;
+	const args = buildClassCommentArgs({
+		verb,
+		workId,
+		courseId,
+		text,
+		authorId: studentId,
+		commentId,
+		parentId
+	});
 	const payload = await callRpc(
 		jar,
 		authuser,

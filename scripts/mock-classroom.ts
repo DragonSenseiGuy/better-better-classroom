@@ -59,6 +59,14 @@ Bun.serve({
 		if (p.get('comment') && course && work) {
 			const key = commentKey(course, work);
 			const list = comments.get(key) ?? [];
+			if (p.get('comment') === 'edit') {
+				const text = p.get('text') ?? '';
+				const updated = list.map((c) =>
+					c.id === p.get('commentId') ? { ...c, text, html: `<div>${escapeHtml(text)}</div>` } : c
+				);
+				comments.set(key, updated);
+				return Response.json({ comment: updated.find((c) => c.id === p.get('commentId')) });
+			}
 			if (p.get('comment') === 'delete') {
 				comments.set(
 					key,

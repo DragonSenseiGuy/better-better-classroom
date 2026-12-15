@@ -320,6 +320,7 @@ export const webProvider: Provider = {
 		classComments: {
 			list: listWebClassComments,
 			post: postWebClassComment,
+			edit: editWebClassComment,
 			remove: removeWebClassComment
 		},
 		postAttachments: fetchPostAttachments,
@@ -476,6 +477,37 @@ async function postWebClassComment(
 		html: created.html,
 		createdAt: created.createdAt,
 		parentId: created.parentId ?? parentId
+	};
+}
+
+async function editWebClassComment(
+	courseId: string,
+	workId: string,
+	commentId: string,
+	text: string
+): Promise<RawComment | null> {
+	const { session, studentId, jar, tokens } = await withWebStudent();
+	const updated = await writeClassComment(
+		'edit',
+		jar,
+		session.authuser,
+		tokens,
+		studentId,
+		workId,
+		courseId,
+		text,
+		commentId
+	);
+	if (!updated) return null;
+	const profile = getWebProfiles()[updated.authorId];
+	return {
+		id: updated.id,
+		authorId: updated.authorId,
+		author: profile && profile.name ? profile : undefined,
+		text: updated.text,
+		html: updated.html,
+		createdAt: updated.createdAt,
+		parentId: updated.parentId
 	};
 }
 
