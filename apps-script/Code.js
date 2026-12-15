@@ -251,9 +251,11 @@ function classComments(courseId, workId) {
 }
 
 function writeClassComment(verb, params) {
-	if (verb !== 'create' && verb !== 'delete') throw new Error('unknown comment action ' + verb);
+	if (verb !== 'create' && verb !== 'edit' && verb !== 'delete')
+		throw new Error('unknown comment action ' + verb);
 	if (!params.course || !params.work) throw new Error('course and work are required');
-	if (verb === 'create' && !params.text) throw new Error('text is required');
+	if (verb !== 'delete' && !params.text) throw new Error('text is required');
+	if (verb !== 'create' && !params.comment) throw new Error('commentId is required');
 	const postKey = '[' + params.work + ',[' + params.course + ']]';
 	// Key slot 1 is the parent comment: a reply carries it, a new top-level
 	// comment leaves it null (parseComment reads the same slot back).
@@ -269,7 +271,9 @@ function writeClassComment(verb, params) {
 	]);
 	const proto =
 		'[' + key + ',null,null,null,' + author + ',null,null,null,[1],null,null,' + rich + ']';
-	const args = `[[${verb === 'create' ? 2 : 4}],[[${key},${proto}]],${COMMENT_MASK}]`;
+	// Verb 2 creates, 3 edits (with the trailing "edited" flag), 4 deletes.
+	const edited = verb === 'edit' ? ',[true]' : '';
+	const args = `[[${{ create: 2, edit: 3, delete: 4 }[verb]}],[[${key},${proto}${edited}]],${COMMENT_MASK}]`;
 	const payload = classroomRpc(
 		COMMENT_WRITE_RPC,
 		args,

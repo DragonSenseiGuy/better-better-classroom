@@ -220,6 +220,18 @@ export const appsScriptProvider: Provider = {
 				});
 				return body.comment ?? null;
 			},
+			edit: async (courseId, workId, commentId, text) => {
+				const student = findWebIdByEmail();
+				const body = await fetchAppsScript<{ comment: RawComment | null }>({
+					comment: 'edit',
+					course: courseId,
+					work: workId,
+					commentId,
+					text,
+					...(student ? { student } : {})
+				});
+				return body.comment ?? null;
+			},
 			remove: async (courseId, workId, commentId) => {
 				await fetchAppsScript({
 					comment: 'delete',

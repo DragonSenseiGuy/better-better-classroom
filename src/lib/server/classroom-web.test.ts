@@ -4,6 +4,7 @@ import {
 	buildStreamArgs,
 	buildSubmissionsArgs,
 	buildTopicsArgs,
+	buildClassCommentArgs,
 	buildClassCommentsArgs,
 	encodeCourseId,
 	findHomeRedirect,
@@ -1008,4 +1009,60 @@ test('a reply carries its parent comment in key slot 1', () => {
 			parentId: 'cmt-1'
 		}
 	]);
+});
+
+// ---- class comment writes ---------------------------------------------------
+
+test('builds create, reply, edit and delete class-comment writes', () => {
+	const mask = '[1,1,1,1,null,null,[1],1,null,3,[1,null,1]]';
+	const rich = '["edu.rt","hi",null,null,[null,"hi"]]';
+	const key = '[null,null,[w1,[c1]],1]';
+	const proto = `[${key},null,null,null,[u1],null,null,null,[1],null,null,${rich}]`;
+	expect(
+		buildClassCommentArgs({
+			verb: 'create',
+			workId: 'w1',
+			courseId: 'c1',
+			authorId: 'u1',
+			text: 'hi'
+		})
+	).toBe(`[[2],[[${key},${proto}]],${mask}]`);
+	// A reply carries the parent in the key's second slot; everything else
+	// is the same write.
+	const replyKey = '[null,p1,[w1,[c1]],1]';
+	const replyProto = `[${replyKey},null,null,null,[u1],null,null,null,[1],null,null,${rich}]`;
+	expect(
+		buildClassCommentArgs({
+			verb: 'create',
+			workId: 'w1',
+			courseId: 'c1',
+			authorId: 'u1',
+			text: 'hi',
+			parentId: 'p1'
+		})
+	).toBe(`[[2],[[${replyKey},${replyProto}]],${mask}]`);
+	// Edit is verb 3 with the trailing "edited" flag.
+	const editKey = '[k1,null,[w1,[c1]],1]';
+	const editProto = `[${editKey},null,null,null,[u1],null,null,null,[1],null,null,${rich}]`;
+	expect(
+		buildClassCommentArgs({
+			verb: 'edit',
+			workId: 'w1',
+			courseId: 'c1',
+			authorId: 'u1',
+			text: 'hi',
+			commentId: 'k1'
+		})
+	).toBe(`[[3],[[${editKey},${editProto},[true]]],${mask}]`);
+	expect(
+		buildClassCommentArgs({
+			verb: 'delete',
+			workId: 'w1',
+			courseId: 'c1',
+			authorId: 'u1',
+			text: ''
+		})
+	).toBe(
+		`[[4],[[${key},[${key},null,null,null,[u1],null,null,null,[1],null,null,["edu.rt","",null,null,[null,""]]]]],${mask}]`
+	);
 });

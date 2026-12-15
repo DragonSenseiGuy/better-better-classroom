@@ -9,6 +9,7 @@
 	import type { StoredComment } from '#lib/shared/types.ts';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import ReplyIcon from '@lucide/svelte/icons/reply';
 
 	let {
@@ -59,6 +60,9 @@
 	let replyingTo = $state<string | null>(null);
 	let replyDraft = $state('');
 	let removing = $state<string | null>(null);
+	let editing = $state<string | null>(null);
+	let editDraft = $state('');
+	let saving = $state(false);
 
 	async function post(text: string, parentId?: string) {
 		const body = text.trim();
@@ -96,6 +100,28 @@
 		replyDraft = '';
 	}
 
+	function startEdit(comment: StoredComment) {
+		editing = comment.id;
+		editDraft = comment.text;
+	}
+
+	async function saveEdit(id: string) {
+		const text = editDraft.trim();
+		if (!text || saving) return;
+		saving = true;
+		try {
+			await classCommentsApi.edit(ref, id, text);
+			editing = null;
+		} catch (err) {
+			notify('rose', 'Could not save the comment', {
+				description: errorMessage(err),
+				duration: 10000
+			});
+		} finally {
+			saving = false;
+		}
+	}
+
 	const authorName = (c: StoredComment, fallback: string) =>
 		c.mine ? 'You' : (c.author?.name ?? fallback);
 </script>
@@ -107,6 +133,14 @@
 			<span class="flex items-center gap-2 text-xs text-muted-foreground">
 				{#if c.createdAt}{formatRelative(c.createdAt)}{/if}
 				{#if c.mine}
+					<button
+						type="button"
+						class="rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
+						aria-label="Edit comment"
+						onclick={() => startEdit(c)}
+					>
+						<PencilIcon class="size-3.5" />
+					</button>
 					<button
 						type="button"
 						class="rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
@@ -127,7 +161,33 @@
 				</button>
 			</span>
 		</div>
-		<RichText text={c.text} html={c.html} class="mt-0.5 text-pretty break-words" />
+		{#if editing === c.id}
+			<form
+				class="mt-2 flex flex-col gap-2"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void saveEdit(c.id);
+				}}
+			>
+				<textarea
+					bind:value={editDraft}
+					rows="2"
+					aria-label="Edit comment"
+					class="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				></textarea>
+				<div class="flex justify-end gap-2">
+					<Button type="button" size="sm" variant="ghost" onclick={() => (editing = null)}>
+						Cancel
+					</Button>
+					<Button type="submit" size="sm" disabled={saving || !editDraft.trim()}>
+						{#if saving}<LoaderIcon data-icon="inline-start" class="animate-spin" />{/if}
+						Save
+					</Button>
+				</div>
+			</form>
+		{:else}
+			<RichText text={c.text} html={c.html} class="mt-0.5 text-pretty break-words" />
+		{/if}
 		{#if replyingTo === c.id}
 			<form
 				class="mt-2 flex flex-col gap-2"

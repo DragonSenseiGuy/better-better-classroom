@@ -602,6 +602,25 @@ export async function postComment(
 	return row;
 }
 
+export async function editComment(
+	courseId: string,
+	workId: string,
+	commentId: string,
+	text: string
+): Promise<StoredComment> {
+	const raw = await commentSource().edit(courseId, workId, commentId, text);
+	if (!raw) throw new Error('Classroom did not return the edited comment.');
+	const existing = listByCourse('comments', courseId).find((c) => c.id === commentId);
+	const row = commentRow(
+		courseId,
+		workId,
+		{ ...raw, parentId: raw.parentId ?? existing?.parentId },
+		true
+	);
+	publish('comments', applyContent('comments', courseId, [row], true));
+	return row;
+}
+
 export async function removeComment(courseId: string, workId: string, commentId: string) {
 	await commentSource().remove(courseId, workId, commentId);
 	const existing = listByCourse('comments', courseId).find((c) => c.id === commentId);
